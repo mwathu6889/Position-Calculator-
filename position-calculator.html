@@ -1,0 +1,428 @@
+<title>Position calculator</title>
+<meta name="claude:search" content="A phone-friendly trading position calculator for XAUUSD, EURUSD and GBPUSD. Enter balance, risk percent, lot per position and entry, stop loss and take profit to get the number of positions, risk used and risk to reward. It also builds the entry,sl,tp text to paste into an MT5 expert advisor. Looks like a compact dark or light calculator card.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+  /* Layout: one narrow column, inputs first, a big result card, then the EA paste text. Gold accent because the main symbol is gold. */
+  :root {
+    --bg: #eef1f4;
+    --surface: #ffffff;
+    --surface-2: #f4f6f8;
+    --line: #d9dfe5;
+    --fg: #121b24;
+    --muted: #5d6b79;
+    --accent: #8a6100;
+    --accent-bg: #f6e7bd;
+    --accent-fg: #2b1e00;
+    --buy: #11784a;
+    --sell: #b3302a;
+    --warn: #9a5a00;
+    --warn-bg: #fbeacb;
+    --focus: #1d5fd1;
+    --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --font-num: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f151b;
+      --surface: #18212a;
+      --surface-2: #1f2a35;
+      --line: #2b3844;
+      --fg: #e8edf2;
+      --muted: #94a3b1;
+      --accent: #e2b04a;
+      --accent-bg: #3a2f14;
+      --accent-fg: #fff3d6;
+      --buy: #3ecf8e;
+      --sell: #ff7a70;
+      --warn: #f0b95c;
+      --warn-bg: #3a2c12;
+      --focus: #6ea2ff;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f151b;
+    --surface: #18212a;
+    --surface-2: #1f2a35;
+    --line: #2b3844;
+    --fg: #e8edf2;
+    --muted: #94a3b1;
+    --accent: #e2b04a;
+    --accent-bg: #3a2f14;
+    --accent-fg: #fff3d6;
+    --buy: #3ecf8e;
+    --sell: #ff7a70;
+    --warn: #f0b95c;
+    --warn-bg: #3a2c12;
+    --focus: #6ea2ff;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: 15px;
+    line-height: 1.45;
+    padding-block: 18px 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 520px; margin: 0 auto; display: grid; gap: 14px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 1.25rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+  .example { font-size: 0.78rem; color: var(--muted); }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 12px; }
+  .card h2 { margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+  .row { display: grid; gap: 6px; min-width: 0; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label, .lbl { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+  input[type="text"], select {
+    width: 100%; min-width: 0; height: 44px; padding: 0 12px;
+    background: var(--surface-2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px;
+    font: 600 1rem var(--font-num);
+  }
+  select { font-family: var(--font-ui); font-weight: 600; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .steps button, .seg button, .copy {
+    height: 40px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg);
+    border-radius: 8px; font: 600 0.85rem var(--font-num); cursor: pointer; padding: 0 6px;
+  }
+  .steps button:active, .seg button:active, .copy:active { transform: translateY(1px); }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .seg button { font-family: var(--font-ui); }
+  .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .seg button.buy[aria-pressed="true"] { background: var(--buy); border-color: var(--buy); color: var(--bg); }
+  .seg button.sell[aria-pressed="true"] { background: var(--sell); border-color: var(--sell); color: var(--bg); }
+
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid currentColor; }
+  .chip.buy { color: var(--buy); }
+  .chip.sell { color: var(--sell); }
+  .derived { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
+  .derived b { color: var(--fg); font-family: var(--font-num); }
+
+  .result { border-color: var(--accent); }
+  .big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .big .n { font: 700 2.6rem/1 var(--font-num); color: var(--accent); }
+  .big .t { font-size: 0.95rem; color: var(--muted); }
+  dl { margin: 0; display: grid; gap: 0; }
+  dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  dt { color: var(--muted); font-size: 0.88rem; }
+  dd { margin: 0; font: 600 0.95rem var(--font-num); text-align: right; font-variant-numeric: tabular-nums; }
+  .notes { display: grid; gap: 6px; }
+  .note { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; font-weight: 500; }
+
+  .paste { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .paste input { font-size: 0.95rem; }
+  .copy { height: 44px; padding: 0 16px; background: var(--accent); color: var(--bg); border-color: var(--accent); font-family: var(--font-ui); }
+  .hint { font-size: 0.8rem; color: var(--muted); margin: 0; }
+  details summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); font-weight: 600; padding: 4px 0; }
+  details[open] summary { margin-bottom: 8px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Position calculator</h1>
+    <span class="example" id="exampleNote">Example values, edit them</span>
+  </header>
+
+  <section class="card" aria-label="Account">
+    <h2>Account</h2>
+    <div class="row2">
+      <div class="row">
+        <label for="sym">Symbol</label>
+        <select id="sym">
+          <option>XAUUSD</option>
+          <option>EURUSD</option>
+          <option>GBPUSD</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="bal">Balance ($)</label>
+        <input id="bal" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="row">
+      <label for="risk">Risk (% of balance)</label>
+      <input id="risk" type="text" inputmode="decimal" autocomplete="off">
+      <div class="steps" data-target="risk" data-dec="1">
+        <button type="button" data-d="-1">−1%</button>
+        <button type="button" data-d="-0.1">−0.1%</button>
+        <button type="button" data-d="0.1">+0.1%</button>
+        <button type="button" data-d="1">+1%</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <label for="lot">Lot per position</label>
+      <input id="lot" type="text" inputmode="decimal" autocomplete="off">
+      <div class="steps" data-target="lot" data-dec="2">
+        <button type="button" data-d="-0.1">−0.10</button>
+        <button type="button" data-d="-0.01">−0.01</button>
+        <button type="button" data-d="0.01">+0.01</button>
+        <button type="button" data-d="0.1">+0.10</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Trade levels">
+    <h2>Trade levels</h2>
+    <div class="seg" role="group" aria-label="Input mode">
+      <button type="button" id="modePrices" aria-pressed="true">From prices</button>
+      <button type="button" id="modePips" aria-pressed="false">From pips</button>
+    </div>
+
+    <div id="pricesBox" class="row" style="gap:12px">
+      <div class="row">
+        <label for="entry">Entry price</label>
+        <input id="entry" type="text" inputmode="decimal" autocomplete="off">
+      </div>
+      <div class="row2">
+        <div class="row">
+          <label for="sl">Stop loss price</label>
+          <input id="sl" type="text" inputmode="decimal" autocomplete="off">
+        </div>
+        <div class="row">
+          <label for="tp">Take profit (optional)</label>
+          <input id="tp" type="text" inputmode="decimal" autocomplete="off">
+        </div>
+      </div>
+      <div class="derived" id="derivedPrices"></div>
+    </div>
+
+    <div id="pipsBox" class="row" style="gap:12px" hidden>
+      <div class="row2">
+        <div class="row">
+          <label for="slp">SL (pips)</label>
+          <input id="slp" type="text" inputmode="decimal" autocomplete="off">
+        </div>
+        <div class="row">
+          <label for="tpp">TP (pips, optional)</label>
+          <input id="tpp" type="text" inputmode="decimal" autocomplete="off">
+        </div>
+      </div>
+      <div class="row">
+        <span class="lbl">Direction and entry (only needed for the EA paste text)</span>
+        <div class="row2">
+          <div class="seg" role="group" aria-label="Direction">
+            <button type="button" id="dirBuy" class="buy" aria-pressed="true">BUY</button>
+            <button type="button" id="dirSell" class="sell" aria-pressed="false">SELL</button>
+          </div>
+          <input id="entryP" type="text" inputmode="decimal" autocomplete="off" placeholder="Entry price" aria-label="Entry price">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card result" aria-label="Result" aria-live="polite">
+    <h2>Result</h2>
+    <div class="big"><span class="n" id="rPos">0</span><span class="t" id="rPosT">positions</span></div>
+    <dl>
+      <div><dt>Total lot</dt><dd id="rTotal">--</dd></div>
+      <div><dt>Risk budget</dt><dd id="rBudget">--</dd></div>
+      <div><dt>Risk per position</dt><dd id="rPer">--</dd></div>
+      <div><dt>Actual risk used</dt><dd id="rActual">--</dd></div>
+      <div><dt>SL / TP</dt><dd id="rPips">--</dd></div>
+      <div><dt>Risk : reward</dt><dd id="rRR">--</dd></div>
+      <div><dt>Potential profit</dt><dd id="rProfit">--</dd></div>
+    </dl>
+    <div class="notes" id="notes"></div>
+  </section>
+
+  <section class="card" aria-label="EA paste text">
+    <h2>Paste into the EA</h2>
+    <div class="paste">
+      <input id="pasteTxt" type="text" readonly aria-label="Text for the EA paste box">
+      <button type="button" class="copy" id="copyBtn">Copy</button>
+    </div>
+    <p class="hint" id="pasteHint">Format: entry,sl,tp. The TP is optional.</p>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Pip settings</summary>
+      <div class="row2">
+        <div class="row">
+          <label for="pv">Value of 1 pip per 1.00 lot ($)</label>
+          <input id="pv" type="text" inputmode="decimal" autocomplete="off">
+        </div>
+        <div class="row">
+          <span class="lbl">1 pip equals</span>
+          <div id="pipInfo" style="height:44px; display:flex; align-items:center; font:600 1rem var(--font-num)"></div>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:8px">Defaults assume a USD account: gold 1 pip = 0.10 price move = $10 per lot, forex 1 pip = 0.0001 = $10 per lot. Change the value if your broker differs.</p>
+    </details>
+  </section>
+</div>
+
+<script>
+(function () {
+  var SYMS = {
+    XAUUSD: { pip: 0.10,   pv: 10, dec: 2 },
+    EURUSD: { pip: 0.0001, pv: 10, dec: 5 },
+    GBPUSD: { pip: 0.0001, pv: 10, dec: 5 }
+  };
+  var MAX_POS = 5000;
+  var KEY = 'position-calculator-v1';
+  var DEF = { sym: 'XAUUSD', bal: '5000', risk: '1', lot: '0.01', mode: 'prices',
+              entry: '3880.16', sl: '3868.00', tp: '3910.00',
+              slp: '20', tpp: '40', dir: 'buy', entryP: '', pv: {}, edited: false };
+  var st = JSON.parse(JSON.stringify(DEF));
+
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) { var o = JSON.parse(raw); for (var k in DEF) if (k in o) st[k] = o[k]; }
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+
+  function num(s) { var n = parseFloat(String(s).replace(',', '.')); return isFinite(n) ? n : 0; }
+  function money(n) { return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function pvOf(sym) { return (st.pv && st.pv[sym] !== undefined && st.pv[sym] !== '') ? num(st.pv[sym]) : SYMS[sym].pv; }
+
+  /* Same maths as the EA's calculator. */
+  function calc(s) {
+    var info = SYMS[s.sym], pip = info.pip, pv = pvOf(s.sym), dec = info.dec;
+    var bal = num(s.bal), risk = num(s.risk), lot = num(s.lot);
+    var slPips = 0, tpPips = 0, dir = s.dir, notes = [], paste = '', pasteHint = '';
+
+    if (s.mode === 'prices') {
+      var e = num(s.entry), sl = num(s.sl), tp = num(s.tp);
+      if (e > 0 && sl > 0 && Math.abs(e - sl) > 0) {
+        slPips = Math.abs(e - sl) / pip;
+        dir = sl < e ? 'buy' : 'sell';
+      }
+      if (e > 0 && tp > 0) tpPips = Math.abs(tp - e) / pip;
+      var bad = false;
+      if (e > 0 && sl > 0 && tp > 0 && ((sl < e) !== (tp > e))) {
+        bad = true;
+        notes.push('SL and TP are on the same side of the entry. Check the numbers.');
+      }
+      if (!bad && e > 0 && sl > 0) {
+        paste = e.toFixed(dec) + ',' + sl.toFixed(dec) + (tp > 0 ? ',' + tp.toFixed(dec) : '');
+      } else if (!bad) {
+        pasteHint = 'Enter entry and stop loss to build the text.';
+      }
+      if (bad) tpPips = 0;
+    } else {
+      slPips = num(s.slp);
+      tpPips = num(s.tpp);
+      var ep = num(s.entryP);
+      if (ep > 0 && slPips > 0) {
+        var sign = dir === 'buy' ? -1 : 1;
+        var slp = ep + sign * slPips * pip;
+        var tpr = ep - sign * tpPips * pip;
+        paste = ep.toFixed(dec) + ',' + slp.toFixed(dec) + (tpPips > 0 ? ',' + tpr.toFixed(dec) : '');
+      } else {
+        pasteHint = 'Add an entry price and an SL to build the text.';
+      }
+    }
+    slPips = Math.round(slPips * 10) / 10;
+    tpPips = Math.round(tpPips * 10) / 10;
+
+    var riskAmt = bal * risk / 100;
+    var perPos = slPips * pv * lot;
+    var pos = 0, totalLot = 0, actual = 0, rr = 0, profit = 0;
+
+    if (perPos <= 0) {
+      notes.push(lot <= 0 ? 'Set a lot to calculate.' : risk <= 0 ? 'Set a risk % to calculate.' : slPips <= 0 ? 'Set a stop loss to calculate.' : 'Check the pip value in Pip settings.');
+    } else {
+      pos = Math.floor(riskAmt / perPos + 1e-9);
+      if (pos < 1) { pos = 0; notes.push('Budget is too small for 1 position. Lower the lot or the SL, or raise the risk.'); }
+      else if (pos > MAX_POS) { pos = MAX_POS; notes.push('Capped at ' + MAX_POS + ' positions (EA zone limit).'); }
+    }
+    if (pos >= 1) { totalLot = pos * lot; actual = pos * perPos; }
+    if (tpPips > 0 && slPips > 0) rr = tpPips / slPips;
+    if (tpPips > 0 && pos >= 1) profit = pos * lot * tpPips * pv;
+    if (risk > 5) notes.push('Risk of ' + risk.toFixed(1) + '% is very high.');
+
+    return { pos: pos, totalLot: totalLot, riskAmt: riskAmt, perPos: perPos, actual: actual,
+             slPips: slPips, tpPips: tpPips, rr: rr, profit: profit, dir: dir,
+             notes: notes, paste: paste, pasteHint: pasteHint, lot: lot, pip: pip, pv: pv, dec: dec };
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fields = ['bal', 'risk', 'lot', 'entry', 'sl', 'tp', 'slp', 'tpp', 'entryP'];
+
+  function render() {
+    var r = calc(st);
+    $('rPos').textContent = r.pos;
+    $('rPosT').textContent = r.pos === 1 ? 'position' : 'positions';
+    $('rTotal').textContent = r.pos >= 1 ? r.totalLot.toFixed(2) + ' lot  (' + r.pos + ' × ' + r.lot.toFixed(2) + ')' : '--';
+    $('rBudget').textContent = money(r.riskAmt);
+    $('rPer').textContent = r.perPos > 0 ? money(r.perPos) : '--';
+    $('rActual').textContent = r.pos >= 1 ? money(r.actual) : '--';
+    $('rPips').textContent = (r.slPips > 0 ? r.slPips.toFixed(1) : '--') + 'p  /  ' + (r.tpPips > 0 ? r.tpPips.toFixed(1) + 'p' : '--');
+    $('rRR').textContent = r.rr > 0 ? '1 : ' + r.rr.toFixed(2) : '--';
+    $('rProfit').textContent = r.profit > 0 ? money(r.profit) : '--';
+
+    var nb = $('notes'); nb.textContent = '';
+    r.notes.forEach(function (t) { var d = document.createElement('div'); d.className = 'note'; d.textContent = t; nb.appendChild(d); });
+
+    $('pasteTxt').value = r.paste;
+    $('copyBtn').disabled = !r.paste;
+    $('copyBtn').style.opacity = r.paste ? '1' : '0.5';
+    $('pasteHint').textContent = r.paste ? 'Paste into the EA box in the calculator column, then press Enter.' : (r.pasteHint || 'Format: entry,sl,tp. The TP is optional.');
+
+    var dv = $('derivedPrices'); dv.textContent = '';
+    if (st.mode === 'prices' && r.slPips > 0) {
+      var chip = document.createElement('span'); chip.className = 'chip ' + r.dir; chip.textContent = r.dir.toUpperCase(); dv.appendChild(chip);
+      var t = document.createElement('span');
+      t.innerHTML = 'SL <b></b>' + (r.tpPips > 0 ? ', TP <b></b>' : '');
+      var bs = t.querySelectorAll('b'); bs[0].textContent = r.slPips.toFixed(1) + ' pips'; if (bs[1]) bs[1].textContent = r.tpPips.toFixed(1) + ' pips';
+      dv.appendChild(t);
+    }
+    $('pipInfo').textContent = r.pip + ' price = $' + r.pv.toFixed(2) + '/lot';
+    $('exampleNote').hidden = !!st.edited;
+  }
+
+  function sync() {
+    $('sym').value = st.sym;
+    fields.forEach(function (f) { if (document.activeElement !== $(f)) $(f).value = st[f]; });
+    var pvEl = $('pv'); if (document.activeElement !== pvEl) pvEl.value = (st.pv && st.pv[st.sym] !== undefined) ? st.pv[st.sym] : String(SYMS[st.sym].pv);
+    var pr = st.mode === 'prices';
+    $('modePrices').setAttribute('aria-pressed', pr); $('modePips').setAttribute('aria-pressed', !pr);
+    $('pricesBox').hidden = !pr; $('pipsBox').hidden = pr;
+    $('dirBuy').setAttribute('aria-pressed', st.dir === 'buy'); $('dirSell').setAttribute('aria-pressed', st.dir === 'sell');
+  }
+  function touch() { st.edited = true; save(); render(); }
+
+  fields.forEach(function (f) { $(f).addEventListener('input', function () { st[f] = $(f).value; touch(); }); });
+  $('sym').addEventListener('change', function () { st.sym = $('sym').value; sync(); touch(); });
+  $('pv').addEventListener('input', function () { st.pv = st.pv || {}; st.pv[st.sym] = $('pv').value; touch(); });
+  $('modePrices').addEventListener('click', function () { st.mode = 'prices'; sync(); touch(); });
+  $('modePips').addEventListener('click', function () { st.mode = 'pips'; sync(); touch(); });
+  $('dirBuy').addEventListener('click', function () { st.dir = 'buy'; sync(); touch(); });
+  $('dirSell').addEventListener('click', function () { st.dir = 'sell'; sync(); touch(); });
+
+  document.querySelectorAll('.steps').forEach(function (box) {
+    box.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      var key = box.dataset.target, dec = parseInt(box.dataset.dec, 10);
+      var v = num(st[key]) + parseFloat(b.dataset.d);
+      v = Math.max(0, Math.round(v * Math.pow(10, dec)) / Math.pow(10, dec));
+      st[key] = String(v);
+      sync(); touch();
+    });
+  });
+
+  $('copyBtn').addEventListener('click', function () {
+    var inp = $('pasteTxt'), txt = inp.value; if (!txt) return;
+    function done(ok) { var b = $('copyBtn'); b.textContent = ok ? 'Copied' : 'Select + copy'; setTimeout(function () { b.textContent = 'Copy'; }, 1400); }
+    function fallback() { inp.focus(); inp.select(); inp.setSelectionRange(0, 99); done(false); }
+    try { navigator.clipboard.writeText(txt).then(function () { done(true); }, fallback); } catch (e) { fallback(); }
+  });
+
+  sync(); render();
+})();
+</script>
